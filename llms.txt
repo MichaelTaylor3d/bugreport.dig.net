@@ -1,0 +1,43 @@
+# bugreport.dig.net
+
+> The DIG Network's bug-reporting front door: a manual report form, a JSON API, and an embeddable
+> widget. Reports are stored durably and become GitHub issues in the affected DIG-Network repo.
+
+bugreport.dig.net is one page: a bug-report form (repo picker, title, description, screenshot,
+console-log paste). Submitting returns a report id; when GitHub filing is active the response also
+links the created issue.
+
+## Primary tasks
+
+- File a bug report: https://bugreport.dig.net/ (the form) or POST the API directly (below).
+- Embed the report widget on your own DIG site: one script tag —
+  `<script src="https://bugreport.dig.net/widget.js" data-repo="hub.dig.net" async></script>`
+  (pinned line: https://bugreport.dig.net/widget/v1.js). The widget adds a floating button,
+  buffers console/error output in page memory, captures a screenshot on request, and ALWAYS
+  previews exactly what will be sent before the user confirms.
+
+## API — https://api.bugreport.dig.net (JSON, CORS *)
+
+- `GET /v1/health` → `{ ok, service, version }` — liveness.
+- `GET /v1/repos` → `{ repos: [{name, default}], default }` — the repo allowlist.
+- `POST /v1/reports` — file a report. Body (JSON):
+  `{ repo?, title?, description (required), reporter_contact?, url?, user_agent?,
+     console_logs? [{level, ts_ms, text}], screenshot? (base64 PNG/JPEG ≤2MiB), app_version?, extra? }`
+  → `201 { id, stored, pending_github, issue, screenshot_url? }`.
+- Errors are a stable machine-readable envelope `{ error: { code, message } }` with catalogued
+  codes: invalid_json, invalid_field, missing_description, repo_not_allowed, screenshot_invalid,
+  screenshot_too_large, body_too_large, rate_limited (429 + retry_after_s), method_not_allowed,
+  not_found, unauthorized, internal.
+- Rate limit: 5 reports / 10 minutes / IP.
+
+Example:
+
+    curl -X POST https://api.bugreport.dig.net/v1/reports \
+      -H 'content-type: application/json' \
+      -d '{"repo":"hub.dig.net","description":"What broke and how to reproduce it"}'
+
+## Related
+
+- DIG Network docs: https://docs.dig.net
+- DIG Hub: https://hub.dig.net
+- Source + full normative spec: https://github.com/DIG-Network/bugreport.dig.net (SPEC.md)
